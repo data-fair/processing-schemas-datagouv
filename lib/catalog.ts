@@ -2,6 +2,7 @@
  * Lecture du catalogue public de schema.data.gouv.fr.
  * Le catalogue est un fichier statique : https://schema.data.gouv.fr/schemas.json
  */
+import type { AxiosInstance } from 'axios'
 
 export interface CatalogVersion {
   version_name: string
@@ -32,14 +33,25 @@ export const CATALOG_URL = 'https://schema.data.gouv.fr/schemas.json'
 
 const FETCH_TIMEOUT = 30000
 
-export const fetchJSON = async (url: string): Promise<any> => {
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
-  if (!res.ok) throw new Error(`Erreur HTTP ${res.status} en interrogeant ${url}`)
-  return res.json()
+/**
+ * Les URL des schémas viennent du contenu du catalogue : elles passent par le client
+ * axios du traitement, qui refuse les adresses non publiques (SSRF).
+ * Il ne suit pas les redirections par défaut (maxRedirects: 0), d'où l'option explicite.
+ */
+export const fetchJSON = async (url: string, axios: AxiosInstance): Promise<any> => {
+  let res
+  try {
+    res = await axios.get(url, { timeout: FETCH_TIMEOUT, maxRedirects: 5, responseType: 'json' })
+  } catch (err: any) {
+    const status = err.status ?? err.response?.status
+    if (status) throw new Error(`Erreur HTTP ${status} en interrogeant ${url}`)
+    throw err
+  }
+  return typeof res.data === 'string' ? JSON.parse(res.data) : res.data
 }
 
-export const fetchCatalog = async (): Promise<CatalogEntry[]> => {
-  const catalog = await fetchJSON(CATALOG_URL)
+export const fetchCatalog = async (axios: AxiosInstance): Promise<CatalogEntry[]> => {
+  const catalog = await fetchJSON(CATALOG_URL, axios)
   if (!Array.isArray(catalog?.schemas)) {
     throw new Error(`Le catalogue ${CATALOG_URL} n'a pas la structure attendue (liste "schemas" absente).`)
   }

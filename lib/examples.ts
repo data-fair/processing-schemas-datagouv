@@ -8,6 +8,7 @@
  * (colonne inconnue, colonne obligatoire absente, séparateur mal détecté) : on
  * pré-valide donc ici pour ignorer proprement un exemple inexploitable.
  */
+import type { AxiosInstance } from 'axios'
 import { normalizeLabel } from './concepts.ts'
 
 export interface CatalogExample {
@@ -229,19 +230,23 @@ export const exampleFile = (url: string): { fileName: string, mimeType: string, 
 export const EXAMPLE_MAX_SIZE = 20 * 1024 * 1024
 
 /** Télécharge l'exemple en rejetant les pages HTML (liens `blob` non normalisés...) et les fichiers trop volumineux. */
-export const fetchExample = async (url: string): Promise<FetchedExample> => {
-  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(60000) })
-  if (!res.ok) throw new Error(`erreur HTTP ${res.status}`)
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase()
+export const fetchExample = async (url: string, axios: AxiosInstance): Promise<FetchedExample> => {
+  const tooLarge = new Error(`fichier trop volumineux pour des données d'exemple (plus de ${EXAMPLE_MAX_SIZE / 1024 / 1024} Mo)`)
+  // l'URL vient du contenu du catalogue : client axios du traitement (refuse les adresses non publiques)
+  let res
+  try {
+    res = await axios.get(url, { maxRedirects: 5, timeout: 60000, responseType: 'arraybuffer', maxContentLength: EXAMPLE_MAX_SIZE })
+  } catch (err: any) {
+    if (/maxContentLength/.test(err.message ?? '')) throw tooLarge
+    const status = err.status ?? err.response?.status
+    if (status) throw new Error(`erreur HTTP ${status}`)
+    throw err
+  }
+  const contentType = String(res.headers['content-type'] ?? '').toLowerCase()
   if (contentType.includes('text/html')) {
     throw new Error('le lien ne pointe pas vers un fichier de données (page HTML)')
   }
-  const tooLarge = new Error(`fichier trop volumineux pour des données d'exemple (plus de ${EXAMPLE_MAX_SIZE / 1024 / 1024} Mo)`)
-  if (Number(res.headers.get('content-length')) > EXAMPLE_MAX_SIZE) {
-    await res.body?.cancel()
-    throw tooLarge
-  }
-  const buffer = Buffer.from(await res.arrayBuffer())
+  const buffer = Buffer.from(res.data)
   if (buffer.length > EXAMPLE_MAX_SIZE) throw tooLarge
   const { fileName, mimeType, isTabular } = exampleFile(url)
   if (isTabular) return { url, fileName, mimeType, isTabular, buffer }

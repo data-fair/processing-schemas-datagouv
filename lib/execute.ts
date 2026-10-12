@@ -31,7 +31,7 @@ export const run = async (context: ProcessingContext<ProcessingConfig>) => {
   }
 
   await log.step('Lecture du catalogue schema.data.gouv.fr')
-  const entries = await fetchCatalog()
+  const entries = await fetchCatalog(axios)
   const byName = new Map<string, CatalogEntry>(entries.map(e => [e.name, e]))
 
   let selected: CatalogEntry[]
@@ -231,7 +231,7 @@ const importSchema = async (
   const expectedTitle = datasetTitle(entry.title)
 
   await log.info(`Schéma "${entry.title}" (${entry.name}) : dernière version ${version.version_name}${known ? `, jeu de données "${known.datasetTitle}" (${known.datasetId})` : ', nouveau jeu de données'}`)
-  const tableSchema = await fetchJSON(version.schema_url)
+  const tableSchema = await fetchJSON(version.schema_url, axios)
   const { schema, primaryKey, projection, warnings = [] } = convertTableSchema(tableSchema, capabilitiesOptions(config))
   for (const warning of warnings) {
     await log.warning(`Schéma "${entry.title}" (${entry.name}) : ${warning}`)

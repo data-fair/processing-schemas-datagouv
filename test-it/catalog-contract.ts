@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import axios from 'axios'
 import { describe, it } from 'node:test'
 import { fetchCatalog, latestVersion, tabularEntries } from '../lib/catalog.ts'
 import { convertTableSchema } from '../lib/convert.ts'
@@ -15,7 +16,7 @@ const enabled = process.env.CATALOG_TEST === '1'
 
 describe('contrat avec le catalogue schema.data.gouv.fr', { skip: enabled ? false : 'CATALOG_TEST=1 pour activer' }, () => {
   it('convertit tous les schémas tabulaires du catalogue', async () => {
-    const entries = tabularEntries(await fetchCatalog())
+    const entries = tabularEntries(await fetchCatalog(axios))
     assert.ok(entries.length > 0)
     for (const entry of entries) {
       const tableSchema = await (await fetch(latestVersion(entry).schema_url)).json()
@@ -33,7 +34,7 @@ describe('contrat avec le catalogue schema.data.gouv.fr', { skip: enabled ? fals
   })
 
   it('n\'annote les concepts projetés qu\'avec une projection supportée', async () => {
-    const entries = tabularEntries(await fetchCatalog())
+    const entries = tabularEntries(await fetchCatalog(axios))
     for (const entry of entries) {
       const tableSchema = await (await fetch(latestVersion(entry).schema_url)).json()
       const { schema, projection } = convertTableSchema(tableSchema)
@@ -51,7 +52,7 @@ describe('contrat avec le catalogue schema.data.gouv.fr', { skip: enabled ? fals
   })
 
   it('normalise les URLs des exemples du catalogue', async () => {
-    const entries = tabularEntries(await fetchCatalog())
+    const entries = tabularEntries(await fetchCatalog(axios))
     for (const entry of entries) {
       for (const candidate of exampleCandidates(entry)) {
         assert.ok(!candidate.url.includes('/blob/'), `URL non normalisée pour ${entry.name} : ${candidate.url}`)

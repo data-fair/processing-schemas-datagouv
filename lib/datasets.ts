@@ -169,7 +169,7 @@ export const loadExampleData = async (
   for (const candidate of candidates) {
     let prepared: PreparedExample
     try {
-      prepared = prepareExample(await fetchExample(candidate.url), schema)
+      prepared = prepareExample(await fetchExample(candidate.url, axios), schema)
     } catch (err: any) {
       await log.warning(`Données d'exemple ignorées pour "${datasetTitle}" (${candidate.url}) : ${err.message}`)
       continue

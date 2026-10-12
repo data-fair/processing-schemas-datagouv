@@ -7,8 +7,20 @@ export interface FakeAxiosHandlers {
   delete?: (url: string) => Promise<any>
 }
 
+/**
+ * Les URL externes (catalogue, schémas, exemples) passent par l'axios du traitement :
+ * le faux client les délègue au fetch global, remplacé par withFetch dans les tests.
+ */
+const externalGet = async (url: string, config?: any) => {
+  const res = await fetch(url)
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status })
+  const headers = Object.fromEntries(res.headers.entries())
+  if (config?.responseType === 'arraybuffer') return { status: res.status, headers, data: Buffer.from(await res.arrayBuffer()) }
+  return { status: res.status, headers, data: await res.json() }
+}
+
 export const fakeAxios = (handlers: FakeAxiosHandlers = {}): ProcessingContext['axios'] => ({
-  get: async (url: string) => ({ data: await handlers.get?.(url) }),
+  get: async (url: string, config?: any) => /^https?:\/\//.test(url) ? await externalGet(url, config) : { data: await handlers.get?.(url) },
   post: async (url: string, body: any, config?: any) => ({ data: await handlers.post?.(url, body, config) }),
   patch: async (url: string, body: any) => ({ data: await handlers.patch?.(url, body) }),
   delete: async (url: string) => ({ data: await handlers.delete?.(url) })
